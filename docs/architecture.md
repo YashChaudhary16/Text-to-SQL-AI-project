@@ -163,9 +163,9 @@ Generated SQL is treated as untrusted input. Four independent layers each block 
 | | Forbidden functions | `read_csv`/`read_parquet`/`glob`/`getenv`/`duckdb_*()`, i.e. file, network and environment access |
 | | Table allow-list (CTE names excepted), no qualified names | Other databases and system tables |
 | | `LIMIT` injected or clamped to `max_result_rows + 1` | Huge result sets (the +1 detects truncation) |
-| 2. Connection (`db/warehouse.py`) | `read_only=True`, `enable_external_access=false`, `lock_configuration=true` passed at connect | Writes and filesystem/network access, even if layer 1 had a bug, and re-enabling either from SQL |
+| 2. Connection (`db/warehouse.py`) | `read_only=True` (local file and MotherDuck), `enable_external_access=false`, `lock_configuration=true` | Writes and filesystem/network access, even if layer 1 had a bug, and re-enabling either from SQL |
 | 3. Execution | Timer calls `cursor.interrupt()` after `query_timeout_s` | Runaway queries burning compute |
-| 4. Credentials (hosted) | MotherDuck read-scaling token | Writes at the service level |
+| 4. Credentials (hosted, optional) | MotherDuck read-scaling token, which needs a paid plan; the free demo uses a read/write token and relies on layer 2 | Writes at the service level |
 
 Each layer has tests, including tests that bypass the guard and hit the raw connection.
 

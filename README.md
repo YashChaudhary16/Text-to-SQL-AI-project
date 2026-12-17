@@ -82,7 +82,7 @@ The live demo runs entirely on free tiers:
 |---|---|
 | Website (Next.js) | Vercel |
 | Backend (FastAPI + LangGraph) | Vercel Python runtime, streaming responses |
-| Warehouse (DuckDB) | MotherDuck, read-only token + `saas_mode` |
+| Warehouse (DuckDB) | MotherDuck, read-only attach + `saas_mode` |
 | Conversation state for paused clarifications | Neon Postgres |
 | LLMs | Groq free tier, with Cerebras as an optional backup |
 

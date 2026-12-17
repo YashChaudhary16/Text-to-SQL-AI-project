@@ -17,6 +17,28 @@ def test_connection_is_read_only(warehouse):
         warehouse._con.execute("CREATE TABLE hack AS SELECT 1")
 
 
+def test_motherduck_connection_is_read_only(monkeypatch):
+    # The hosted demo may use a read/write token (read-only tokens need a paid MotherDuck plan),
+    # so the connection itself must be opened read-only. No network: capture the connect call.
+    from sqlagent.config import Settings
+    from sqlagent.db import warehouse as wh
+
+    calls = []
+
+    class FakeConnection:
+        def execute(self, sql):
+            return self
+
+    def fake_connect(url, **kwargs):
+        calls.append((url, kwargs))
+        return FakeConnection()
+
+    monkeypatch.setattr(wh.duckdb, "connect", fake_connect)
+    wh.Warehouse(Settings(_env_file=None, warehouse_url="md:tpcds?saas_mode=true"), {"store_sales"})
+    assert calls and calls[0][0].startswith("md:")
+    assert calls[0][1].get("read_only") is True
+
+
 def test_settings_are_locked(warehouse):
     with pytest.raises(duckdb.Error):
         warehouse._con.execute("SET enable_external_access = true")

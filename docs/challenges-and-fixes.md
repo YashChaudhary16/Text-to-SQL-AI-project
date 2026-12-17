@@ -32,6 +32,8 @@ interviewers expect:
 | 17 | Cloud warehouse rejected our DuckDB version | Deployment / dependencies | First upload to MotherDuck | Fixed (pinned 1.5.x, regenerated data) |
 | 18 | First deploy crashed: an invisible tab in an environment variable | Deployment / configuration | Vercel runtime logs | Fixed (value re-entered; settings now strip whitespace) |
 | 19 | Second crash: no home directory on serverless, and platform detection that didn't fire | Deployment / robustness | Vercel runtime logs | Fixed; startup failures now diagnosable from /api/health |
+| 20 | Pinning a Claude model for evaluation silently ran Opus | Evaluation / LLM routing | Asking the model chain what it would run | Fixed |
+| 21 | Live demo down after the cloud warehouse trial ended, and a safety layer lost with it | Operations / security | /api/health before a demo | Fixed (new tokens; read-only attach) |
 
 ---
 
@@ -626,6 +628,42 @@ with the fix.
   that quietly measures a different model is worse than no run.
 - When a value is chosen from several places (the configured chain or a built-in fallback), test the
   combination you're about to rely on, not just each path on its own.
+
+## 21. Live demo down after the cloud warehouse trial ended, and a safety layer lost with it
+
+**Symptom.** The day before a demo, `/api/health` on the live API reported `"status":"error"` at the
+`warehouse` stage: *"Your MotherDuck trial has ended … An organization admin must select from Free, Lite, or
+Business plans to restore access."* Every question would have failed.
+
+**How we found it.** Checking the health endpoint while preparing the demo. The startup diagnostics from #19
+put the exact cause in one response.
+
+**Root cause, in three layers.**
+1. The MotherDuck trial ended and nobody had chosen a plan, so MotherDuck blocked the organization.
+2. After switching to the Free plan, the error changed to `PERMISSION_DENIED (RPC 'CREATE_SLT')`. Both tokens
+   failed the same way, the local read/write one and the read-scaling one on Vercel, so the problem was
+   account-level, not one token. A newly created token connected at once: tokens from the trial stopped
+   working.
+3. The read-only **read scaling** token the deployment relied on needs MotherDuck's paid Business plan. On the
+   Free plan the app must use a read/write token, and the MotherDuck connection was *not* opened read-only (only
+   the local file connection was). So in production the SQL guard alone stood between generated SQL and a
+   write.
+
+**Fix.**
+- Chose the Free plan, created a new token, set it on Vercel and redeployed. Health returned `ok`, and a live
+  question returned the same answer as the local warehouse.
+- The MotherDuck connection is now opened with `read_only=True`, which attaches the database read-only whatever
+  the token allows. Docs no longer require a read-scaling token.
+
+**Verification.** Against real MotherDuck with the read/write token: a query through the `Warehouse` class
+returns 2,880,404 `store_sales` rows, and `CREATE TABLE` on the raw connection (bypassing the guard) fails with
+*"attached in read-only mode"*. A new unit test checks that the MotherDuck connection is opened with
+`read_only=True`, without network access.
+
+**Lesson.**
+- A free-tier dependency can expire quietly. Check the health endpoint before anything that matters.
+- When a safety layer depends on a vendor feature (a special token), put an equivalent guarantee in your own
+  code too, so changing plans can't remove it.
 
 ---
 
