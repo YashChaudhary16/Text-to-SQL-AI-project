@@ -16,7 +16,7 @@ Browser ──► Vercel project "frontend" (Next.js, root dir frontend/)
                ▼                     ▼                     ▼
          MotherDuck md:tpcds   Neon Postgres          Groq (+ Cerebras, optional)
          (warehouse,           (LangGraph checkpoints: (LLMs)
-          read-only token)      paused clarifications)
+          read-only attach)     paused clarifications)
 ```
 
 Ollama is **local-development only**. Production never sets `OLLAMA_BASE_URL`, and `localhost` on Vercel
@@ -28,7 +28,7 @@ would point at Vercel's own machine anyway.
 |---|---|---|
 | GitHub | Source; Vercel deploys from `main` | the repo |
 | Vercel | Hosts both projects | sign in with GitHub |
-| MotherDuck | Hosts the warehouse | a **read/write** token for the upload, a **read scaling** (read-only) token for the app |
+| MotherDuck | Hosts the warehouse | a **read/write** token (used for the upload and by the app) |
 | Neon | Stores conversation state | the **pooled** connection string (host contains `-pooler`) |
 | Groq | LLMs (primary) | API key; allow `openai/gpt-oss-120b` and `openai/gpt-oss-20b` at **both** the organisation and the project level in Groq's settings |
 | Cerebras | LLMs (backup, optional) | API key |
@@ -43,9 +43,13 @@ would point at Vercel's own machine anyway.
 - [ ] The Neon tables are created automatically on the backend's first start (`checkpoints`,
       `checkpoint_writes`, …).
 
-### 2. MotherDuck read-only token
-- [ ] MotherDuck → Settings → Access Tokens → create a **read scaling** token. This is the one the deployed app
-      uses. The read/write token can modify data (verified); never put it on Vercel.
+### 2. MotherDuck token for the app
+- [ ] MotherDuck → Settings → Access Tokens → create a read/write token for the deployed app (a separate one
+      from your local token, so either can be revoked alone). Read-only **read scaling** tokens need the paid
+      Business plan. The app opens the database with `read_only=True`, so a write is refused even with this
+      token (verified against MotherDuck; challenges log #21).
+- [ ] Tokens created during a MotherDuck trial stop working when it ends, even after you choose the Free plan.
+      Create new ones and redeploy.
 
 ### 3. Backend project on Vercel
 - [ ] Add New → Project → import the repo → **Root Directory `backend`**.
@@ -54,7 +58,7 @@ would point at Vercel's own machine anyway.
   | Name | Value |
   |---|---|
   | `GROQ_API_KEY` | Groq key |
-  | `MOTHERDUCK_TOKEN` | the **read scaling** token |
+  | `MOTHERDUCK_TOKEN` | the token from step 2 |
   | `WAREHOUSE_URL` | `md:tpcds?saas_mode=true` |
   | `DATABASE_URL` | Neon pooled connection string |
   | `CORS_ORIGINS` | `["https://<frontend-domain>"]`; use `["http://localhost:3000"]` until the frontend exists |

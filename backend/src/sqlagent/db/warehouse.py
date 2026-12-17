@@ -72,11 +72,12 @@ class Warehouse:
             }
         if url.startswith("md:"):
             # MotherDuck. Defence in depth for the hosted demo:
-            #  - a read-scaling (read-only) token in MOTHERDUCK_TOKEN
+            #  - read_only=True: the database is attached read-only, whatever the token allows
+            #    (MotherDuck's read-only "read scaling" tokens need a paid plan)
             #  - saas_mode=true in the URL (no local files or extension installs from SQL)
             #  - the SQL guard, as everywhere
             # The extension needs network access to connect, so lock down after connecting.
-            self._con = duckdb.connect(url, config=config)
+            self._con = duckdb.connect(url, read_only=True, config=config)
             for stmt in ("SET enable_external_access = false", "SET lock_configuration = true"):
                 try:
                     self._con.execute(stmt)
